@@ -891,6 +891,29 @@ class TestDBApiIntegration(TestBase):
         span = spans_list[0]
         self.assertEqual(span.attributes[DB_STATEMENT], "Test query")
 
+    def test_chained_execute_keeps_cursor_traced(self):
+        class ChainingCursor(MockCursor):
+            def execute(self, *args, **kwargs):
+                super().execute(*args, **kwargs)
+                return self
+
+            def executemany(self, *args, **kwargs):
+                super().executemany(*args, **kwargs)
+                return self
+
+        db_integration = dbapi.DatabaseApiIntegration("instrumenting_module_test_name", "testcomponent")
+        cursor = dbapi.get_traced_cursor_proxy(ChainingCursor(), db_integration)
+
+        self.assertIs(cursor.execute("Test query"), cursor)
+        self.assertIs(cursor.executemany("Test query"), cursor)
+        cursor.execute("First query").execute("Second query")
+
+        spans_list = self.memory_exporter.get_finished_spans()
+        self.assertEqual(
+            [span.attributes[DB_STATEMENT] for span in spans_list],
+            ["Test query", "Test query", "First query", "Second query"],
+        )
+
     # pylint: disable=no-self-use
     def test_executemany_iterable_cursor(self):
         db_integration = dbapi.DatabaseApiIntegration("instrumenting_module_test_name", "testcomponent")

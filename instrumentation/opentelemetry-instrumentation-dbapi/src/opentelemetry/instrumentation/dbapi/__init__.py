@@ -969,12 +969,19 @@ class TracedCursorProxy(ObjectProxy, Generic[CursorT]):
         self._self_cursor_tracer = CursorTracer[CursorT](db_api_integration)
 
     def execute(self, *args: Any, **kwargs: Any):
-        return self._self_cursor_tracer.traced_execution(self.__wrapped__, self.__wrapped__.execute, *args, **kwargs)
+        result = self._self_cursor_tracer.traced_execution(self.__wrapped__, self.__wrapped__.execute, *args, **kwargs)
+        return self._keep_traced(result)
 
     def executemany(self, *args: Any, **kwargs: Any):
-        return self._self_cursor_tracer.traced_execution(
+        result = self._self_cursor_tracer.traced_execution(
             self.__wrapped__, self.__wrapped__.executemany, *args, **kwargs
         )
+        return self._keep_traced(result)
+
+    def _keep_traced(self, result: Any) -> Any:
+        # Some drivers (e.g. sqlite3) return the cursor itself to allow
+        # chaining; returning it unwrapped would leave later queries untraced.
+        return self if result is self.__wrapped__ else result
 
     def callproc(self, *args: Any, **kwargs: Any):
         return self._self_cursor_tracer.traced_execution(self.__wrapped__, self.__wrapped__.callproc, *args, **kwargs)

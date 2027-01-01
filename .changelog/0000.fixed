@@ -1,0 +1,1 @@
+`opentelemetry-instrumentation-dbapi`: return the traced cursor from `execute` and `executemany` when the driver returns the cursor itself, so chained queries are traced.

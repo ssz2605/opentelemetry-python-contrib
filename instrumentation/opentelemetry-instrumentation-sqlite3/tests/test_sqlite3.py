@@ -140,6 +140,20 @@ class TestSQLite3(TestBase):
             self._cursor3.executemany(stmt, data)
         self.validate_spans("INSERT")
 
+    def test_chained_execute(self):
+        """Should trace every query when calls are chained on the cursor"""
+        for cursor in (self._cursor, self._cursor2, self._cursor3):
+            returned = cursor.execute("CREATE TABLE test (id integer)")
+            self.assertIs(returned, cursor)
+            returned = returned.executemany("INSERT INTO test (id) VALUES (?)", [(1,), (2,)])
+            self.assertIs(returned, cursor)
+            rows = returned.execute("SELECT id FROM test").fetchall()
+            self.assertEqual(rows, [(1,), (2,)])
+
+            spans = self.memory_exporter.get_finished_spans()
+            self.assertEqual([span.name for span in spans], ["CREATE", "INSERT", "SELECT"])
+            self.memory_exporter.clear()
+
     def test_callproc(self):
         """Should create a child span for callproc"""
         with (
